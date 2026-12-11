@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket 通讯测试工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #e0e0e0;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #4fc3f7;
+            font-size: 24px;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 20px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 10px;
+            background: #666;
+            transition: background 0.3s;
+        }
+
+        .status-indicator.connected {
+            background: #4caf50;
+            box-shadow: 0 0 10px #4caf50;
+        }
+
+        .status-indicator.connecting {
+            background: #ff9800;
+            animation: pulse 1s infinite;
+        }
+
+        .status-indicator.disconnected {
+            background: #f44336;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus {
+            border-color: #4fc3f7;
+        }
+
+        input[type="text"]::placeholder {
+            color: #888;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-connect {
+            background: linear-gradient(135deg, #4caf50, #45a049);
+            color: white;
+        }
+
+        .btn-connect:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
+        }
+
+        .btn-disconnect {
+            background: linear-gradient(135deg, #f44336, #d32f2f);
+            color: white;
+        }
+
+        .btn-disconnect:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(244, 67, 54, 0.4);
+        }
+
+        .btn-send {
+            background: linear-gradient(135deg, #2196f3, #1976d2);
+            color: white;
+            min-width: 100px;
+        }
+
+        .btn-send:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(33, 150, 243, 0.4);
+        }
+
+        .btn-send:disabled {
+            background: #555;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .message-log {
+            height: 300px;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+        }
+
+        .message-log::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .message-log::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+
+        .message-log::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+
+        .log-item {
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            word-break: break-all;
+        }
+
+        .log-item.sent {
+            color: #81c784;
+        }
+
+        .log-item.received {
+            color: #64b5f6;
+        }
+
+        .log-item.system {
+            color: #ffb74d;
+        }
+
+        .log-item.error {
+            color: #e57373;
+        }
+
+        .log-time {
+            color: #888;
+            margin-right: 10px;
+        }
+
+        .send-area {
+            display: flex;
+            gap: 10px;
+        }
+
+        .send-area input {
+            flex: 1;
+        }
+
+        .label {
+            color: #aaa;
+            font-size: 13px;
+            margin-bottom: 5px;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 WebSocket 通讯测试工具</h1>
+        
+        <!-- 状态显示 -->
+        <div class="status-bar">
+            <div class="status-indicator" id="statusIndicator"></div>
+            <span id="statusText">未连接</span>
+            <span id="userInfo" style="margin-left: 15px; color: #aaa;"></span>
+        </div>
+
+        <!-- 用户名输入 -->
+        <div>
+            <label class="label">用户名</label>
+            <div class="input-row">
+                <input type="text" id="username" placeholder="请输入用户名" maxlength="20" value="1001">
+            </div>
+        </div>
+
+        <!-- 地址输入 -->
+        <div>
+            <label class="label">服务器地址</label>
+            <div class="input-row">
+                <input type="text" id="wsUrl" placeholder="输入 WebSocket 地址，如 ws://echo.websocket.org" value="ws://127.0.0.1:9501">
+                <button class="btn-connect" id="connectBtn" onclick="toggleConnection()">连接</button>
+            </div>
+        </div>
+
+        <!-- 消息日志 -->
+        <div class="message-log" id="messageLog"></div>
+
+        <!-- 发送区域 -->
+        <div class="send-area">
+            <input type="text" id="messageInput" placeholder="输入消息..." onkeypress="handleKeyPress(event)">
+            <button class="btn-send" id="sendBtn" onclick="sendMessage()" disabled>发送</button>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let hb = null;
+        let isConnected = false;
+        let currentUsername = '';
+
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const userInfo = document.getElementById('userInfo');
+        const connectBtn = document.getElementById('connectBtn');
+        const sendBtn = document.getElementById('sendBtn');
+        const messageLog = document.getElementById('messageLog');
+        const messageInput = document.getElementById('messageInput');
+        const wsUrlInput = document.getElementById('wsUrl');
+        const usernameInput = document.getElementById('username');
+
+        // 添加日志
+        function addLog(type, message) {
+            const time = new Date().toLocaleTimeString();
+            const logItem = document.createElement('div');
+            logItem.className = `log-item ${type}`;
+            logItem.innerHTML = `<span class="log-time">[${time}]</span>${escapeHtml(message)}`;
+            messageLog.appendChild(logItem);
+            messageLog.scrollTop = messageLog.scrollHeight;
+        }
+
+        // 转义 HTML 防止 XSS
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 更新状态
+        function updateStatus(status) {
+            statusIndicator.className = 'status-indicator ' + status;
+            
+            switch(status) {
+                case 'connected':
+                    statusText.textContent = '已连接';
+                    userInfo.textContent = currentUsername ? `| ${currentUsername}` : '';
+                    connectBtn.textContent = '断开';
+                    connectBtn.className = 'btn-disconnect';
+                    sendBtn.disabled = false;
+                    wsUrlInput.disabled = true;
+                    usernameInput.disabled = true;
+                    break;
+                case 'connecting':
+                    statusText.textContent = '连接中...';
+                    userInfo.textContent = '';
+                    connectBtn.textContent = '连接';
+                    sendBtn.disabled = true;
+                    break;
+                default:
+                    statusText.textContent = '未连接';
+                    userInfo.textContent = '';
+                    connectBtn.textContent = '连接';
+                    connectBtn.className = 'btn-connect';
+                    sendBtn.disabled = true;
+                    wsUrlInput.disabled = false;
+                    usernameInput.disabled = false;
+            }
+        }
+
+        // 切换连接状态
+        function toggleConnection() {
+            if (isConnected) {
+                disconnect();
+            } else {
+                connect();
+            }
+        }
+
+        // 建立连接
+        function connect() {
+            const url = wsUrlInput.value.trim();
+            const username = usernameInput.value.trim();
+            
+            if (!username) {
+                addLog('error', '请输入用户名');
+                usernameInput.focus();
+                return;
+            }
+
+            if (!url) {
+                addLog('error', '请输入 WebSocket 地址');
+                wsUrlInput.focus();
+                return;
+            }
+
+            if (!url.startsWith('ws://') && !url.startsWith('wss://')) {
+                addLog('error', '地址必须以 ws:// 或 wss:// 开头');
+                return;
+            }
+
+            try {
+                currentUsername = username;
+                updateStatus('connecting');
+                addLog('system', `用户 "${username}" 正在连接到 ${url}...`);
+                
+                // 可以在 URL 中携带用户名参数，根据服务器需求调整
+                // const urlWithUser = url + (url.includes('?') ? '&' : '?') + 'username=' + encodeURIComponent(username);
+                ws = new WebSocket(url);
+
+                ws.onopen = function() {
+                    isConnected = true;
+                    updateStatus('connected');
+                    addLog('system', `连接成功！欢迎, ${username}`);
+
+                    ws.send(JSON.stringify({
+                        type: 'login',
+                        uid: username,
+                        token: '1a7fccaacebc33a7a3654aeddfe0d01c79f06bd6c96f5e93ad4df13a1830637e'
+                    }));
+
+                    clearInterval(hb);
+                    hb = setInterval(function () {          // 每 25 秒一次
+                        if (ws.readyState === WebSocket.OPEN) {
+                            ws.send('ping');
+                        }
+                    }, 3000);
+                    
+                    // 连接成功后可以发送用户名注册消息（根据服务器协议调整）
+                    // const registerMsg = JSON.stringify({ type: 'register', username: username });
+                    // ws.send(registerMsg);
+                };
+
+                ws.onmessage = function(event) {
+                    addLog('received', `收到: ${event.data}`);
+                };
+
+                ws.onclose = function(event) {
+                    isConnected = false;
+                    updateStatus('disconnected');
+                    addLog('system', `连接已关闭 (code: ${event.code})`);
+                    ws = null;
+                    currentUsername = '';
+                    clearInterval(hb);
+                };
+
+                ws.onerror = function(error) {
+                    addLog('error', '连接发生错误');
+                    ws.close();
+                };
+
+            } catch (error) {
+                updateStatus('disconnected');
+                addLog('error', `连接失败: ${error.message}`);
+                currentUsername = '';
+            }
+        }
+
+        // 断开连接
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                addLog('system', '主动断开连接');
+            }
+        }
+
+        // 发送消息
+        function sendMessage() {
+            const message = messageInput.value.trim();
+            
+            if (!message) {
+                return;
+            }
+
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                // 可以携带用户名发送，根据服务器协议调整格式
+                // const msgWithUser = JSON.stringify({ username: currentUsername, content: message });
+                ws.send(message);
+                addLog('sent', `[${currentUsername}] 发送: ${message}`);
+                messageInput.value = '';
+            } else {
+                addLog('error', '未连接到服务器，无法发送消息');
+            }
+        }
+
+        // 回车发送
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        // 页面关闭时断开连接
+        window.addEventListener('beforeunload', function() {
+            if (ws) {
+                ws.close();
+            }
+        });
+    </script>
+</body>
+</html>
